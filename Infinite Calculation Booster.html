@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calc Rush: Infinite Brain Training</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --card: #121a33;
+      --card-2: #182349;
+      --text: #ecf1ff;
+      --muted: #9fb2e7;
+      --ok: #34d399;
+      --bad: #f87171;
+      --warn: #fbbf24;
+      --line: #2d3f79;
+      --btn: #274197;
+      --btn-hover: #3355be;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at 20% 10%, #1a2a5d, var(--bg));
+      color: var(--text);
+      padding: 18px;
+    }
+    .app {
+      width: min(920px, 100%);
+      background: linear-gradient(150deg, var(--card), #0d1530);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 16px 40px rgba(0,0,0,.35);
+    }
+    .top { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center; }
+    h1 { margin:0; font-size:1.15rem; }
+    .stats { display:flex; flex-wrap:wrap; gap:8px; }
+    .pill { border:1px solid #3652a6; background:#1a2a5b; border-radius:999px; padding:6px 10px; font-weight:700; font-size:.9rem; }
+    .main { margin-top:14px; display:grid; grid-template-columns: 1fr 320px; gap:14px; }
+    @media (max-width: 860px){ .main { grid-template-columns: 1fr; } }
+    .quiz, .side { background: var(--card-2); border:1px solid #35519e; border-radius:14px; padding:14px; }
+    .equation {
+      font-size: clamp(1.4rem, 4vw, 2.3rem);
+      font-weight: 800;
+      text-align: center;
+      letter-spacing: 0.4px;
+      margin: 8px 0 14px;
+      min-height: 58px;
+    }
+    .choices { display:grid; grid-template-columns: 1fr 1fr; gap:10px; }
+    .choice {
+      border:1px solid #3d5cb5;
+      background:#223979;
+      color:var(--text);
+      border-radius:12px;
+      padding:14px 10px;
+      font-size:1.1rem;
+      font-weight:800;
+      cursor:pointer;
+    }
+    .choice:hover { background: var(--btn-hover); }
+    .feedback { min-height: 26px; margin-top: 12px; font-weight: 700; }
+    .ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+    .meter { margin: 12px 0 4px; }
+    .bar { height: 10px; background:#0f1a3d; border:1px solid #3a55aa; border-radius:999px; overflow:hidden; }
+    .fill { height:100%; width:100%; background: linear-gradient(90deg, #22d3ee, #3b82f6, #6366f1); transition: width .12s linear; }
+    .side h2 { margin:0 0 8px; font-size:1rem; }
+    .small { color:var(--muted); font-size:.9rem; line-height:1.35; }
+    .controls { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+    button { border:1px solid #3c59b1; background:var(--btn); color:var(--text); border-radius:10px; padding:8px 11px; font-weight:700; cursor:pointer; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="top">
+      <h1>⚡ Calc Rush: Infinite Calculation Booster</h1>
+      <div class="stats">
+        <div class="pill">Level: <span id="level">1</span></div>
+        <div class="pill">Score: <span id="score">0</span></div>
+        <div class="pill">Streak: <span id="streak">0</span></div>
+        <div class="pill">Best: <span id="best">0</span></div>
+      </div>
+    </div>
+
+    <div class="main">
+      <section class="quiz">
+        <div class="equation" id="equation">Press Start</div>
+        <div class="choices" id="choices"></div>
+        <div class="meter">
+          <div class="bar"><div class="fill" id="timeFill"></div></div>
+        </div>
+        <div class="feedback" id="feedback"></div>
+      </section>
+
+      <aside class="side">
+        <h2>How to play</h2>
+        <div class="small">
+          Solve as many calculations as possible. Every correct answer increases your streak and score.
+          Difficulty keeps rising forever with bigger numbers and mixed operations.
+        </div>
+        <div class="stats" style="margin-top:10px;">
+          <div class="pill">Lives: <span id="lives">3</span></div>
+          <div class="pill">Time/Q: <span id="timePerQ">7.0</span>s</div>
+        </div>
+        <div class="controls">
+          <button id="start">Start / Next</button>
+          <button id="skip">Skip (-1 life)</button>
+          <button id="restart">Restart</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const el = id => document.getElementById(id);
+    const equationEl = el('equation');
+    const choicesEl = el('choices');
+    const feedbackEl = el('feedback');
+    const timeFillEl = el('timeFill');
+    const levelEl = el('level');
+    const scoreEl = el('score');
+    const streakEl = el('streak');
+    const livesEl = el('lives');
+    const bestEl = el('best');
+    const timePerQEl = el('timePerQ');
+
+    let level = 1, score = 0, streak = 0, lives = 3;
+    let best = Number(localStorage.getItem('calc_rush_best') || 0);
+    let running = false;
+    let answer = null;
+    let timer = 0;
+    let timerMax = 7;
+
+    bestEl.textContent = best;
+
+    const r = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
+
+    function genProblem() {
+      const ops = ['+', '-', '*', '/'];
+      const unlocked = Math.min(ops.length, 1 + Math.floor(level / 3));
+      const op = ops[r(0, unlocked - 1)];
+      const span = 10 + level * 4;
+      let a = r(2, span), b = r(2, span);
+
+      if (op === '+') answer = a + b;
+      if (op === '-') { if (b > a) [a, b] = [b, a]; answer = a - b; }
+      if (op === '*') {
+        a = r(2, Math.min(12 + Math.floor(level/2), 30));
+        b = r(2, Math.min(10 + Math.floor(level/2), 24));
+        answer = a * b;
+      }
+      if (op === '/') {
+        b = r(2, Math.min(12 + Math.floor(level/2), 20));
+        answer = r(2, Math.min(12 + Math.floor(level/2), 24));
+        a = b * answer;
+      }
+
+      equationEl.textContent = `${a} ${op} ${b} = ?`;
+
+      const options = new Set([answer]);
+      while (options.size < 4) {
+        const jitter = r(-Math.max(3, Math.floor(level/2)), Math.max(3, Math.floor(level/2))) + r(-8, 8);
+        const candidate = answer + (jitter === 0 ? r(1, 6) : jitter);
+        options.add(candidate);
+      }
+      const arr = [...options].sort(() => Math.random() - 0.5);
+      choicesEl.innerHTML = '';
+      arr.forEach(v => {
+        const b = document.createElement('button');
+        b.className = 'choice';
+        b.textContent = v;
+        b.onclick = () => submit(v);
+        choicesEl.appendChild(b);
+      });
+
+      timerMax = Math.max(2.8, 7 - level * 0.15);
+      timer = timerMax;
+      timePerQEl.textContent = timerMax.toFixed(1);
+      drawTimer();
+      feedbackEl.textContent = '';
+      feedbackEl.className = 'feedback';
+    }
+
+    function drawTimer() {
+      const pct = Math.max(0, (timer / timerMax) * 100);
+      timeFillEl.style.width = pct + '%';
+    }
+
+    function updateHud() {
+      levelEl.textContent = level;
+      scoreEl.textContent = score;
+      streakEl.textContent = streak;
+      livesEl.textContent = lives;
+      bestEl.textContent = best;
+    }
+
+    function submit(value) {
+      if (!running) return;
+      if (value === answer) {
+        streak++;
+        const gain = 10 + Math.floor(level * 1.5) + Math.floor(timer * 2) + streak;
+        score += gain;
+        feedbackEl.textContent = `Correct! +${gain}`;
+        feedbackEl.className = 'feedback ok';
+        level++;
+      } else {
+        streak = 0;
+        lives--;
+        feedbackEl.textContent = `Wrong. Correct answer was ${answer}.`;
+        feedbackEl.className = 'feedback bad';
+      }
+
+      if (score > best) {
+        best = score;
+        localStorage.setItem('calc_rush_best', String(best));
+      }
+
+      updateHud();
+      if (lives <= 0) {
+        running = false;
+        equationEl.textContent = `Game Over • Reached Level ${level}`;
+        choicesEl.innerHTML = '';
+        return;
+      }
+      genProblem();
+    }
+
+    function tick() {
+      if (running) {
+        timer -= 1 / 60;
+        if (timer <= 0) {
+          timer = 0;
+          drawTimer();
+          streak = 0;
+          lives--;
+          feedbackEl.textContent = `Time up! Correct answer was ${answer}.`;
+          feedbackEl.className = 'feedback warn';
+          updateHud();
+          if (lives <= 0) {
+            running = false;
+            equationEl.textContent = `Game Over • Reached Level ${level}`;
+            choicesEl.innerHTML = '';
+          } else {
+            genProblem();
+          }
+        } else {
+          drawTimer();
+        }
+      }
+      requestAnimationFrame(tick);
+    }
+
+    function startGame() {
+      if (!running) running = true;
+      if (lives <= 0) return;
+      genProblem();
+      updateHud();
+    }
+
+    function restartGame() {
+      level = 1; score = 0; streak = 0; lives = 3;
+      running = true;
+      updateHud();
+      genProblem();
+    }
+
+    el('start').onclick = startGame;
+    el('skip').onclick = () => {
+      if (!running || lives <= 0) return;
+      lives--;
+      streak = 0;
+      feedbackEl.textContent = `Skipped. Correct answer was ${answer}.`;
+      feedbackEl.className = 'feedback warn';
+      updateHud();
+      if (lives <= 0) {
+        running = false;
+        equationEl.textContent = `Game Over • Reached Level ${level}`;
+        choicesEl.innerHTML = '';
+      } else {
+        genProblem();
+      }
+    };
+    el('restart').onclick = restartGame;
+
+    updateHud();
+    tick();
+  </script>
+</body>
+</html>
+
